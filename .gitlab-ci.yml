@@ -1,0 +1,17 @@
+stages:
+• test
+• build
+unit-tests:
+stage: test
+image: python:3.11-slim
+script:
+- pip install -r requirements.txt
+- python data/prepare_and_eda.py
+- python -c "from src.privacy_utils import fed_avg, add_differential_privacy; import torch; w = add_differential_privacy({'a': torch.ones(2,2)}); res = fed_avg([w, w], [50, 50]); assert 'a' in res; print('DP & FedAvg tests passed!')"
+docker-build:
+stage: build
+image: docker:24.0.5
+services:
+- docker:24.0.5-dind
+script:
+- docker build -t cafein-healthcare-fl:$CI_COMMIT_SHORT_SHA .

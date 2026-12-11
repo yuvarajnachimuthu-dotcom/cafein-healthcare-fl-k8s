@@ -1,0 +1,160 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cafein-fl
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fl-server
+  namespace: cafein-fl
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fl-server
+  template:
+    metadata:
+      labels:
+        app: fl-server
+    spec:
+      containers:
+        - name: parameter-server
+          image: cafein-healthcare-fl:v1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8443
+          volumeMounts:
+            - name: tls-certs
+              mountPath: /app/certs
+              readOnly: true
+      volumes:
+        - name: tls-certs
+          secret:
+            secretName: cafein-mtls-certs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fl-server
+  namespace: cafein-fl
+spec:
+  selector:
+    app: fl-server
+  ports:
+    - protocol: TCP
+      port: 8443
+      targetPort: 8443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restrict-fl-server-ingress
+  namespace: cafein-fl
+spec:
+  podSelector:
+    matchLabels:
+      app: fl-server
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              role: hospital-client
+      ports:
+        - protocol: TCP
+          port: 8443
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hospital-a-node
+  namespace: cafein-fl
+spec:
+  template:
+    metadata:
+      labels:
+        role: hospital-client
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: fl-client
+          image: cafein-healthcare-fl:v1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "src/client.py"]
+          env:
+            - name: SERVER_URL
+              value: "https://fl-server:8443"
+            - name: CLIENT_ID
+              value: "hospital_a"
+          volumeMounts:
+            - name: tls-certs
+              mountPath: /app/certs
+              readOnly: true
+      volumes:
+        - name: tls-certs
+          secret:
+            secretName: cafein-mtls-certs
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hospital-b-node
+  namespace: cafein-fl
+spec:
+  template:
+    metadata:
+      labels:
+        role: hospital-client
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: fl-client
+          image: cafein-healthcare-fl:v1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "src/client.py"]
+          env:
+            - name: SERVER_URL
+              value: "https://fl-server:8443"
+            - name: CLIENT_ID
+              value: "hospital_b"
+          volumeMounts:
+            - name: tls-certs
+              mountPath: /app/certs
+              readOnly: true
+      volumes:
+        - name: tls-certs
+          secret:
+            secretName: cafein-mtls-certs
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hospital-c-node
+  namespace: cafein-fl
+spec:
+  template:
+    metadata:
+      labels:
+        role: hospital-client
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: fl-client
+          image: cafein-healthcare-fl:v1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "src/client.py"]
+          env:
+            - name: SERVER_URL
+              value: "https://fl-server:8443"
+            - name: CLIENT_ID
+              value: "hospital_c"
+          volumeMounts:
+            - name: tls-certs
+              mountPath: /app/certs
+              readOnly: true
+      volumes:
+        - name: tls-certs
+          secret:
+            secretName: cafein-mtls-certs
